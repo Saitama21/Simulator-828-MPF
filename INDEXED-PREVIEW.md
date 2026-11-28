@@ -1,0 +1,3 @@
+# V9.1 — indexed ball-end preview
+
+Matched MPF profile only: 12 repeated passes, C shift +30° per pass, following V6. User may change repeat count and angle. Five non-cutting synthetic transitions connect end to next start; nominal 32 seconds is for visualization only. Original G-code events remain unchanged; virtual timeline avoids copying all events. Material accumulates on shared stock; seeking backward rebuilds from blank, long seeks batched across animation frames. Machining-zone view crops visible length without changing stock. Ball-end radial envelope limitations remain: no cutter/holder collision checking, certified axis transformation or machine verification. No NC program is generated. Run node tests/indexed-preview.test.cjs.
