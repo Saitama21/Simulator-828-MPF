@@ -1,5 +1,5 @@
-const CACHE='828d-v7-pwa-10';
-const BALL_VIEW='./ball-view.js?v=9.4';
+const CACHE='828d-v7-pwa-11';
+const BALL_VIEW='./ball-view.js?v=9.4.1';
 const CORE=['./','./index.html','./ballmill.js','./stock-map.js',BALL_VIEW,'./indexed-preview.js','./shopturn.js','./shopdrill-geometry.js','./shopdrill-ui.js','./shopturn-auto.js','./milling.html','./turning.html','./turning.js','./manifest.webmanifest','./1A8FD424-437E-43DF-940F-0C5725A193A5.png'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{const cache=await caches.open(CACHE);await cache.addAll(CORE.map(x=>new Request(x,{cache:'reload'})));await self.skipWaiting();})()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const k of await caches.keys())if((k.startsWith('828d-v4-pwa-')||k.startsWith('828d-v7-pwa-'))&&k!==CACHE)await caches.delete(k);await self.clients.claim();})()));
