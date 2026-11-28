@@ -1,0 +1,3 @@
+# V9.2 — shared 3D projection
+
+Machine and stock points use the same orthographic transform (stock rotates by C, tool remains in machine coordinates). D10R5 tip and spherical head use the same geometry as the ball removal model. A WebGL depth buffer resolves stock, end faces and tool occlusion; Canvas painter fallback is approximate. The tool's displayed 30 mm shaft is illustrative, not a confirmed flute length. The 'within envelope' label is only geometric bounding-stock intersection, not actual cutter engagement. Rapids outside stock and positive Z entry/exit moves are retained. The matched MPF's 12-pass timeline and removal kernel are unchanged. Run node tests/ball-view.test.cjs. No real-browser validation at commit time.
