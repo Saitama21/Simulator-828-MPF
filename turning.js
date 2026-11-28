@@ -45,27 +45,26 @@ function createStock(diameter,bore,z0,z1){
   const n=Math.min(2400,Math.max(100,Math.ceil((z1-z0)/.15)));
   return {z0,z1,n,outer:new Float64Array(n+1).fill(diameter/2),inner:new Float64Array(n+1).fill(bore/2),initial:diameter/2,initialBore:bore/2};
 }
-function cutSegment(s,a,b,kind,fraction=1){
+function cutSegment(s,a,b,kind,fraction=1,width=0){
   if(b.motion!==1||!["od","id"].includes(kind)||fraction<=0)return;
-  const z=a.z+(b.z-a.z)*fraction,x=a.x+(b.x-a.x)*fraction,dz=z-a.z,cell=(s.z1-s.z0)/s.n;
-  if(Math.max(a.z,z)<s.z0-cell/2||Math.min(a.z,z)>s.z1+cell/2)return;
-  const lo=Math.max(0,Math.ceil((Math.min(a.z,z)-s.z0)/cell-.5)),hi=Math.min(s.n,Math.floor((Math.max(a.z,z)-s.z0)/cell+.5));
-  for(let i=lo;i<=hi;i++){
-    const zz=s.z0+i*cell;
-    let r;
-    if(Math.abs(dz)<1e-10)r=(kind==="od"?Math.min(a.x,x):Math.max(a.x,x))/2;
-    else {const t=Math.max(0,Math.min(1,(zz-a.z)/dz));r=(a.x+(x-a.x)*t)/2}
-    if(kind==="od")s.outer[i]=Math.max(s.inner[i],Math.min(s.outer[i],r));
-    else s.inner[i]=Math.min(s.outer[i],Math.max(s.inner[i],r));
+  const z=a.z+(b.z-a.z)*fraction,x=a.x+(b.x-a.x)*fraction,dz=z-a.z,cell=(s.z1-s.z0)/s.n,half=Math.max(0,width)/2+cell/2;
+  if(Math.max(a.z,z)+half<s.z0||Math.min(a.z,z)-half>s.z1)return;
+  const lo=Math.max(0,Math.ceil((Math.min(a.z,z)-half-s.z0)/cell)),hi=Math.min(s.n,Math.floor((Math.max(a.z,z)+half-s.z0)/cell));
+  for(let i=lo;i<=hi;i++){const zz=s.z0+i*cell;let t0=0,t1=1;
+    if(Math.abs(dz)<1e-10){if(Math.abs(zz-a.z)>half+1e-9)continue}
+    else {const p=(zz-half-a.z)/dz,q=(zz+half-a.z)/dz;t0=Math.max(0,Math.min(p,q));t1=Math.min(1,Math.max(p,q));if(t0>t1)continue}
+    const r0=(a.x+(x-a.x)*t0)/2,r1=(a.x+(x-a.x)*t1)/2;
+    if(kind==="od")s.outer[i]=Math.max(s.inner[i],Math.min(s.outer[i],r0,r1));
+    else s.inner[i]=Math.min(s.outer[i],Math.max(s.inner[i],r0,r1));
   }
 }
 function makeTimeline(points){
   const t=new Float64Array(points.length);for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],length=Math.hypot((b.x-a.x)/2,b.z-a.z),f=b.motion===0?6000:b.feedMode===95?b.feed*b.rpm:b.feed;t[i]=t[i-1]+Math.max(.001,length/Math.max(f,.0001)*60)}return t;
 }
-const DEMO="; УЧЕБНЫЙ ПРИМЕР ДЛЯ ВИЗУАЛИЗАТОРА, НЕ ДЛЯ СТАНКА\nG90 G18 G54 G97 G95\nT1\nS800 M3\nG0 X42 Z2\nG0 X36\nG1 Z-30 F0.2\nG0 X42\nG0 Z2\nG0 X32\nG1 Z-20 F0.15\nG0 X42\nG0 Z5\nT2\nS600 M3\nG0 X14 Z2\nG0 X14 Z0\nG1 X18 F0.08\nG1 Z-22\nG0 X14\nG0 Z5\nM5\nM30";
+const DEMO="; Учебная визуализация, не для станка\nG90 G18 G54 G97 G95\nT1\nS800 M3\nG0 X42 Z0\nG1 X0 F0.2\nG0 X42 Z2\nG0 X36\nG1 Z-30 F0.2\nG0 X42\nG0 Z2\nG0 X32\nG1 Z-20 F0.15\nG0 X42\nG0 Z5\nT2\nS600 M3\nG0 X14 Z2\nG0 X14 Z0\nG1 X18 F0.08\nG1 Z-22\nG0 X14\nG0 Z5\nT3\nS500 M3\nG0 X42 Z-34\nG1 X30 F0.08\nG0 X42\nG0 Z-38\nG1 X0 F0.06\nG0 X42\nM5\nM30";
 
 const $=id=>document.getElementById(id), canvas=$('view'),ctx=canvas.getContext('2d');
-let model=null,stock=null,assignment=new Map(),timeline=null,pos=0,elapsed=0,running=false,previous=0,completed=0,source='',spinAngle=0,viewMode='section',lastRender=0;
+let model=null,stock=null,assignment=new Map(),widths=new Map(),timeline=null,pos=0,elapsed=0,running=false,previous=0,completed=0,source='',spinAngle=0,viewMode='section',lastRender=0;
 function stop(){running=false;$('play').textContent='▶ Продолжить'}
 function error(e){$('message').textContent=e.message||String(e);$('message').classList.add('warn')}
 function message(s){$('message').textContent=s;$('message').classList.remove('warn')}
@@ -73,11 +72,11 @@ function stockParams(){return [Number($('od').value),Number($('id').value),Numbe
 function reset(){stop();stock=createStock(...stockParams());pos=0;elapsed=0;completed=0;spinAngle=0;$('play').textContent='▶ Старт';draw()}
 function rebuild(){try{reset()}catch(e){stock=null;error(e);draw()}}
 function load(m,name,demo=false){
-  stop();model=m;source=name;timeline=makeTimeline(m.points);assignment=new Map(m.tools.map(t=>[t,demo?(t==='T1'?'od':'id'):'none']));
+  stop();model=m;source=name;timeline=makeTimeline(m.points);assignment=new Map(m.tools.map(t=>[t,demo?(t==='T2'?'id':'od'):'none']));widths=new Map(m.tools.map(t=>[t,demo&&t==='T3'?3:0]));
   $('filename').textContent=name;$('tools').replaceChildren();
   for(const t of m.tools){const label=document.createElement('label');const caption=document.createElement('span');caption.textContent=t;const select=document.createElement('select');
     for(const [value,title] of [['none','Только траектория'],['od','Наружное точение'],['id','Расточка']]){const o=document.createElement('option');o.value=value;o.textContent=title;select.append(o)}
-    select.value=assignment.get(t);select.onchange=()=>{assignment.set(t,select.value);rebuild()};label.append(caption,select);$('tools').append(label)}
+    select.value=assignment.get(t);select.onchange=()=>{assignment.set(t,select.value);rebuild()};const width=document.createElement('input');width.type='number';width.min='0';width.max='100';width.step='.1';width.value=widths.get(t);width.setAttribute('aria-label','Ширина режущей зоны '+t+', мм');width.onchange=()=>{const n=Number(width.value);if(!Number.isFinite(n)||n<0||n>100){width.value=widths.get(t);error(Error('Ширина от 0 до 100 мм'));return}widths.set(t,n);rebuild()};label.append(caption,select,width);$('tools').append(label)}
   if(demo){$('od').value=40;$('id').value=14;$('z0').value=-40;$('z1').value=0}
   else{let maxX=0,minZ=Infinity,maxZ=-Infinity;for(const p of m.points){if(p.motion!==1)continue;maxX=Math.max(maxX,p.x);minZ=Math.min(minZ,p.z);maxZ=Math.max(maxZ,p.z)}
     $('od').value=Math.max(1,Math.ceil(maxX+2));$('id').value=0;$('z0').value=Math.floor(minZ);$('z1').value=Math.max(Math.ceil(maxZ),Math.floor(minZ)+1)}
@@ -86,8 +85,8 @@ function load(m,name,demo=false){
 function locate(t){let l=0,h=timeline.length-1;if(t>=timeline[h])return h;while(h-l>1){let m=(l+h)>>1;if(timeline[m]<=t)l=m;else h=m}return l+(t-timeline[l])/(timeline[h]-timeline[l])}
 function timeAt(p){let i=Math.floor(p),j=Math.min(i+1,timeline.length-1);return timeline[i]+(timeline[j]-timeline[i])*(p-i)}
 function current(){let i=Math.floor(pos),j=Math.min(i+1,model.points.length-1),a=model.points[i],b=model.points[j],f=pos-i;return {...(f>0?b:a),x:a.x+(b.x-a.x)*f,z:a.z+(b.z-a.z)*f}}
-function move(p){if(!stock||!model)return;let target=Math.max(0,Math.min(model.points.length-1,p)),end=Math.floor(target);if(end<completed){stock=createStock(...stockParams());completed=0}for(let i=completed+1;i<=end;i++){let b=model.points[i];cutSegment(stock,model.points[i-1],b,assignment.get(b.tool))}completed=end;pos=target;draw()}
-function snapshot(){const s={...stock,outer:stock.outer.slice(),inner:stock.inner.slice()},i=Math.floor(pos);if(i+1<model.points.length&&pos>i){let b=model.points[i+1];cutSegment(s,model.points[i],b,assignment.get(b.tool),pos-i)}return s}
+function move(p){if(!stock||!model)return;let target=Math.max(0,Math.min(model.points.length-1,p)),end=Math.floor(target);if(end<completed){stock=createStock(...stockParams());completed=0}for(let i=completed+1;i<=end;i++){let b=model.points[i];cutSegment(stock,model.points[i-1],b,assignment.get(b.tool),1,widths.get(b.tool)||0)}completed=end;pos=target;draw()}
+function snapshot(){const s={...stock,outer:stock.outer.slice(),inner:stock.inner.slice()},i=Math.floor(pos);if(i+1<model.points.length&&pos>i){let b=model.points[i+1];cutSegment(s,model.points[i],b,assignment.get(b.tool),pos-i,widths.get(b.tool)||0)}return s}
 function poly(points,color,stroke){if(!points.length)return;ctx.beginPath();ctx.moveTo(...points[0]);for(let i=1;i<points.length;i++)ctx.lineTo(...points[i]);ctx.closePath();ctx.fillStyle=color;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=1;ctx.stroke()}}
 function line(a,b,c,width=1){ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.strokeStyle=c;ctx.lineWidth=width;ctx.stroke()}
 function draw(){
