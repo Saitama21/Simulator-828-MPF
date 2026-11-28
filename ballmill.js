@@ -4,7 +4,7 @@
 const TAU=2*Math.PI,rad=Math.PI/180,mod=(a,b)=>((a%b)+b)%b;
 function fingerprint(s){s=s.replace(/^\uFEFF/,"").split(/\r\n|\r|\n/).map(l=>l.trim()).filter(Boolean).join("\n");let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619)>>>0;return [h,s.length]}
 function profile(s){const [h,n]=fingerprint(s);return h===2234062889&&n===355498?{diameter:260,length:600,front:0,bore:0,tool:"T5",width:10,slot:5,teeth:12}:null}
-function createStock(d,l,bore,front){if(![d,l,bore,front].every(Number.isFinite)||d<=0||d>5000||l<=0||l>10000||bore<0||bore>=d)throw Error("Проверь размеры заготовки");const nz=Math.min(1600,Math.max(64,Math.ceil(l/.5))),na=Math.min(1440,Math.max(180,Math.ceil(Math.PI*d/1.1/4)*4)),outer=new Float32Array(nz*na).fill(d/2),inner=new Float32Array(nz*na).fill(bore/2);return {d,l,bore,front,nz,na,dz:l/nz,outer,inner,ball:true}}
+function createStock(d,l,bore,front){if(![d,l,bore,front].every(Number.isFinite)||d<=0||d>5000||l<=0||l>10000||bore<0||bore>=d)throw Error("Проверь размеры заготовки");const nz=Math.min(1600,Math.max(64,Math.ceil(l/.5))),na=Math.min(1440,Math.max(180,Math.ceil(Math.PI*d/1.1/4)*4)),outer=new Float32Array(nz*na).fill(d/2),inner=new Float32Array(nz*na).fill(bore/2);return {d,l,bore,front,nz,na,dz:l/nz,outer,inner,ball:true,stats:{removed:0,changed:0,maxDepth:0,revision:0}}}
 function sample(s,p,R){
  // Programmed X/Y = tip, fixed +X radial tool, center at X+R.
  // Transform to stock coordinates via -C.
@@ -15,7 +15,7 @@ function sample(s,p,R){
  const start=Math.ceil((ang-span)/da),end=Math.floor((ang+span)/da);
  for(let q=start;q<=end&&q<start+s.na;q++){
  const a=q*da-ang,perp=r*Math.sin(a),proj=r*Math.cos(a),rr=R*R-perp*perp;if(rr<=0||proj<0)continue;const k=mod(q,s.na);
- for(let j=L;j<=H;j++){const off=s.front-(j+.5)*s.dz-z,v=rr-off*off;if(v<=0)continue;const n=j*s.na+k,lower=Math.max(0,proj-Math.sqrt(v));s.outer[n]=Math.max(s.inner[n],Math.min(s.outer[n],lower));}
+ for(let j=L;j<=H;j++){const off=s.front-(j+.5)*s.dz-z,v=rr-off*off;if(v<=0)continue;const n=j*s.na+k,lower=Math.max(0,proj-Math.sqrt(v));const old=s.outer[n],next=Math.fround(Math.max(s.inner[n],Math.min(old,lower)));if(next<old){s.outer[n]=next;if(s.stats){const initial=Math.fround(s.d/2);if(old>=initial-.0001&&next<initial-.0001)s.stats.changed++;s.stats.removed+=(old*old-next*next)*da*s.dz/2;s.stats.maxDepth=Math.max(s.stats.maxDepth,initial-next);s.stats.revision++;}}}
  }
 }
 function sweep(s,a,b,R){if(!Number.isFinite(R)||R<=0||R>50||![...a,...b].every(Number.isFinite))return;
