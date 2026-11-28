@@ -1,0 +1,16 @@
+const assert=require('node:assert/strict');
+const E=require('../shopturn.js');
+const fixture=['F_HEAD(1,80,2,,-290);*RO*','F_DR(1,0,0,"12","",1,0.3,3,700,1,100001,15.5,91,0.6,1,8);*RO*','_E_P003: F_PS_ROW(1,0,0,1,0,30,90,29,90,0,90,90,-8,8,0,,-7,1);*RO*','F_DR(1,0,0,"12","",1,0.3,3,700,1,100001,15.5,91,0.6,1,8);*RO*','_E_P004: F_PS_ROW(1,0,0,1,20,30,90,29,90,0,90,90,-8,8,0,,-7,1);*RO*','F_END(0,1,0);*RO*','M30'].join('\n');
+const r=E.parse(fixture);
+assert.deepEqual(r.calls.map(x=>x.name),['F_HEAD','F_DR','F_PS_ROW','F_DR','F_PS_ROW','F_END']);
+assert.equal(r.calls[0].args[3],null);
+assert.equal(r.calls[1].args[3],'12');
+assert.equal(r.calls[2].label,'_E_P003');
+assert.equal(E.parse('N1 F_ROUGH("a,b;c",,ABS(2));x').calls[0].args[0],'a,b;c');
+assert.equal(E.parse('F_HEAD(1,2').errors.length,1);
+assert.equal(E.parse('F_CON("A",4,"a","b")').errors.length,1);
+assert.equal(E.parse('N180 F_HOME').calls[0].args.length,0);
+assert.equal(E.parse('G0 X20 Z1\nG1 Z-5 F1\nM30').shopturn,false);
+const c=E.parse('F_CON("A",4,"a","b")\nM30\na:\nG18 G90 DIAM90\nG0 X20 Z0\nG1 Z-5\nb:');
+assert.equal(c.contours[0].start,3);assert.equal(c.contours[0].end,7);
+console.log('ShopTurn parser tests PASS');
