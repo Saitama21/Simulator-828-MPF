@@ -1,0 +1,3 @@
+# V9.4 — Metal Studio
+
+Single-column workspace when G-code is hidden; expanded view uses normal document flow and optional native fullscreen, with CSS fallback. Dock geometry unchanged. Camera zoom 75–250%, wheel and reset, for matched ball profile in 3D only. Surface colors use geometric face normals and illustrative directional highlights. D10R5 hemisphere and tip coordinate unchanged; fluted shaft is cosmetic, not a verified tool design. Live mesh detail is reduced, paused view uses full display resolution; render cadence adapts to draw cost. No change to NC interpreter, indexed sequence or removal kernel. Browser GPU rendering and actual performance require device verification. Test: node tests/metal-studio.test.cjs.
