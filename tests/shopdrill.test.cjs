@@ -1,0 +1,10 @@
+const assert=require('node:assert/strict'),G=require('../shopdrill-geometry.js');
+const s={diameter:80,length:100,front:0,bore:10},r={mode:'radial',count:8,diameter:4,depth:8,a:-10,b:0,da:-8,db:0,line:3,tool:'12'};
+const m=G.build(s,[r,{...r,b:20,line:5}]);assert.equal(m.holes.length,16);assert.deepEqual(m.holes[7].o,[40,0,-66]);assert.equal(m.holes[8].line,5);assert.equal(G.material(m,[36,0,-10],0),true);assert.equal(G.material(m,[36,0,-10],1),false);assert.equal(G.material(m,[30,0,-10],1),true);assert.equal(G.material(m,[0,0,-50],0),false);assert.equal(G.material(m,[36,0,-18],1),true);assert.equal(G.material(m,[36,0,-18],2),false);
+assert.equal(G.cutDepth(m.holes[0],0,.2),0);assert.equal(G.cutDepth(m.holes[0],0,.5),4);assert.equal(G.cutDepth(m.holes[0],0,1),8);
+const hit=G.firstHit([100,0,-10],[-1,0,0],G.stockCylinder(m),G.removals(m,1));assert.equal(hit.inside,true);assert.equal(hit.t,68);
+const face=G.build(s,[{...r,mode:'face',count:2,a:10,b:0,da:10,db:0,depth:5}]);assert.equal(G.material(face,[10,0,-3],1),false);assert.equal(G.material(face,[10,0,-7],1),true);assert.equal(G.material(face,[20,0,-3],1),true);
+const circle=G.build(s,[{...r,mode:'faceCircle',count:4,a:15,b:0,da:0,db:90}]);assert.ok(Math.abs(circle.holes[1].o[1]-15)<1e-8);
+assert.throws(()=>G.build(s,[{...r,a:100}]));assert.throws(()=>G.build(s,[{...r,mode:''}]));assert.throws(()=>G.build(s,[{...r,diameter:NaN}]));assert.throws(()=>G.build(s,[{...r,count:1.5}]));assert.throws(()=>G.build(s,[{...r,count:1001}]));
+assert.equal(G.pairs({calls:[{name:'F_DR'},{name:'F_PS_ROW'},{name:'F_DR'},{name:'F_PS_CIR'},{name:'F_END'}]}).length,2);
+console.log('V8 drilling geometry tests PASS');

@@ -1,0 +1,33 @@
+/* Explicit-parameter drilling preview controller. */
+(function(root){
+"use strict";
+function create(el,callbacks){
+const E=root.ShopDrillGeometry,$=id=>document.getElementById(id),panel=$("drillPreview"),form=$("drillParams"),list=$("drillRows"),info=$("drillState"),cv=$("drillCanvas"),ctx=cv.getContext("2d");
+let active=false,plan=null,pairs=[],rows=[],model=null,pos=0,playing=false,last=0,frame=0,angle=25,section=false;
+function text(el,s){el.textContent=s}
+function field(label,value="",type="number"){const wrap=document.createElement("label"),input=document.createElement("input");wrap.textContent=label;input.type=type;input.value=value??"";if(type==="number")input.step="any";wrap.append(input);return {wrap,input}}
+function number(input){return input.value.trim()===""?NaN:Number(input.value)}
+function stop(){playing=false;cancelAnimationFrame(frame);frame=0;callbacks.play(false)}
+function clear(){stop();model=null;pos=0;callbacks.controls(false);text(info,"Введи фактические параметры. Значения из MPF — подсказки, не подтверждённая расшифровка.");ctx.clearRect(0,0,cv.width,cv.height)}
+function load(p){if(active)close();plan=p;pairs=E.pairs(p);$("drillToggle").hidden=!pairs.length;rows=[];model=null;pos=0}
+function mount(){list.replaceChildren();rows=[];for(const pair of pairs){const p=pair.pattern,d=pair.drill,box=document.createElement("details");box.open=true;const title=document.createElement("summary");title.textContent="Строки "+d.line+" → "+p.line+" · "+p.name;box.append(title);const note=document.createElement("p");note.className="note";note.textContent="Инструмент: "+(d.args[3]??"—")+" · F_DR: "+d.raw.join(", ")+" · "+p.name+": "+p.raw.join(", ");box.append(note);
+const select=document.createElement("select");for(const [value,name] of [["","Подтверди поверхность"],["radial","Наружная цилиндрическая · Z/C"],["face","Передний торец · Xr/Y"],["faceCircle","Передний торец · R/C"]]){const o=document.createElement("option");o.value=value;o.textContent=name;select.append(o)}box.append(select);
+const grid=document.createElement("div");grid.className="stock drill-fields";const candidate=p.name==="F_PS_ROW"?p.args[13]:p.args[14];const count=field("N (предп.)",Number.isInteger(candidate)&&candidate>0&&candidate<=1000?candidate:""),dia=field("Ø сверла, мм"),depth=field("Глубина, мм",typeof d.args[11]==="number"?Math.abs(d.args[11]):""),a=field("Координата 1"),b=field("Координата 2"),da=field("Шаг 1"),db=field("Шаг 2");for(const f of [count,dia,depth,a,b,da,db])grid.append(f.wrap);box.append(grid);
+function label(f,s){f.wrap.firstChild.nodeValue=s}
+select.onchange=()=>{if(select.value==="radial"){label(a,"Z первой, мм");label(b,"C первой, °");label(da,"ΔZ, мм");label(db,"ΔC, °")}else if(select.value==="face"){label(a,"X радиальный, мм");label(b,"Y, мм");label(da,"ΔX, мм");label(db,"ΔY, мм")}else if(select.value==="faceCircle"){label(a,"R первой, мм");label(b,"C первой, °");label(da,"ΔR, мм");label(db,"ΔC, °")}};
+rows.push({pair,select,count,dia,depth,a,b,da,db});list.append(box)}
+const omitted=plan.calls.filter(c=>!["F_HEAD","F_END"].includes(c.name)&&!pairs.some(p=>p.drill===c||p.pattern===c));$("drillCoverage").textContent=omitted.length?"Частичный просмотр: "+omitted.length+" других вызовов не исполняются.":"Все пары F_DR + позиция найдены. Это геометрическая модель, не выполнение Siemens.";
+$("drillD").value="";$("drillL").value="";$("drillZ").value="0";$("drillBore").value="0";$("drillConfirm").checked=false;form.open=true;
+}
+function open(){if(!pairs.length)return;active=true;document.querySelector(".work").hidden=true;panel.hidden=false;mount();clear();$("drillToggle").textContent="Назад к плану";callbacks.controls(false);callbacks.status("V8 · геометрическое сверление. Подтверди реальные параметры масок ShopTurn.");}
+function close(){stop();active=false;panel.hidden=true;document.querySelector(".work").hidden=false;$("drillToggle").textContent="Сверление · 3D";callbacks.restore();}
+function render(){if(!active||!model)return;let w=cv.clientWidth,h=cv.clientHeight;if(!w||!h)return;const d=Math.min(2,root.devicePixelRatio||1);if(cv.width!==Math.round(w*d)||cv.height!==Math.round(h*d)){cv.width=Math.round(w*d);cv.height=Math.round(h*d)}ctx.setTransform(d,0,0,d,0,0);E.render(ctx,w,h,model,pos,angle,section);const i=Math.min(model.holes.length-1,Math.floor(pos)),hole=model.holes[i];$("drillSeek").value=pos;text(info,Math.floor(pos)+" / "+model.holes.length+" отверстий · T "+hole.tool+" · строка "+hole.line+" · "+(pos>=model.holes.length?"Готово":pos%1<.2?"Подвод":pos%1<.8?"Сверление":"Отвод")+" · время условное");callbacks.line(hole.line)}
+function apply(){stop();try{if(!$("drillConfirm").checked)throw Error("Подтверди параметры по маскам стойки");const stock={diameter:number($("drillD")),length:number($("drillL")),front:number($("drillZ")),bore:number($("drillBore"))};const data=rows.map(r=>({mode:r.select.value,count:number(r.count.input),diameter:number(r.dia.input),depth:number(r.depth.input),a:number(r.a.input),b:number(r.b.input),da:number(r.da.input),db:number(r.db.input),line:r.pair.pattern.line,tool:String(r.pair.drill.args[3]??"—")}));model=E.build(stock,data);pos=0;$("drillSeek").max=model.holes.length;$("drillSeek").value=0;callbacks.controls(true);form.open=false;callbacks.status("V8 · геометрическая модель по подтверждённым пользователем параметрам; не проверка УП.");render()}catch(e){model=null;callbacks.controls(false);text(info,e.message);callbacks.status(e.message)}}
+function seek(p){if(!model)return;stop();pos=Math.max(0,Math.min(model.holes.length,p));render()}
+function tick(t){if(!playing||!model||!active)return;if(!last)last=t;const dt=Math.min(.2,(t-last)/1000);last=t;pos=Math.min(model.holes.length,pos+dt*(Number($("drillSpeed").value)||1)/3);render();if(pos>=model.holes.length){stop();return}frame=requestAnimationFrame(tick)}
+function play(){if(!model)return;if(playing){stop();return}if(pos>=model.holes.length)pos=0;playing=true;last=0;callbacks.play(true);frame=requestAnimationFrame(tick)}
+$("drillToggle").onclick=()=>active?close():open();$("drillApply").onclick=apply;$("drillSeek").oninput=()=>seek(Number($("drillSeek").value));$("drillAngle").oninput=()=>{angle=Number($("drillAngle").value);render()};form.addEventListener("input",()=>{if(model)clear()});root.addEventListener("resize",render);
+return {load,active:()=>active,play,reset:()=>seek(0),prev:()=>seek(Math.max(0,Math.ceil(pos)-1)),next:()=>seek(Math.floor(pos)+1),finish:()=>seek(model?.holes.length||0),view:s=>{section=s==="section";render()},render};
+}
+root.ShopDrillUI={create};
+})(window);
