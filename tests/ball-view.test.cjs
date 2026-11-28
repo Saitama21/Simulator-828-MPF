@@ -5,3 +5,10 @@ const s=B.createStock(260,600,0,0),p={x:119,y:0,z:-27};assert.ok(V.withinBlank(s
 let n=0;V.mesh(s,p,{shownL:260,phase:0,rot:.95,cam:V.camera(.95,.3,-130,0),tool:10},(...v)=>{for(const p of v.slice(0,4))assert.ok(p.every(Number.isFinite));n++});assert.ok(n>1000);
 const calls={n:0};const g={beginPath(){},moveTo(){},lineTo(){},closePath(){},fill(){calls.n++}};assert.equal(V.render(g,500,300,1,s,p,{shownL:260,phase:0,rot:.95,tilt:.3,tool:10}),'Canvas · depth approx');assert.ok(calls.n>1000);
 console.log('Camera, stock/tool registration, mesh and fallback tests PASS');
+
+const viewPoint=(dx,dy)=>V.camera(0,0,0,0,V.orbit(null,dx,dy,300)).world(10,0,0);
+assert.ok(viewPoint(40,0)[0]>0&&viewPoint(-40,0)[0]<0);
+assert.ok(viewPoint(0,40)[1]<0&&viewPoint(0,-40)[1]>0);
+const turned=V.orbit(null,80,50,300);
+const restored=V.orbit(turned,-80,-50,300);
+eq(V.camera(0,0,0,0,restored).world(10,20,30),[30,20,10]);

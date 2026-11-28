@@ -2,9 +2,30 @@
 (function(root){
 "use strict";
 const TAU=2*Math.PI,clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
-function camera(rot,tilt,mid,phase){
+function orbit(basis,dx,dy,viewport){
+ const distance=Math.hypot(dx,dy);
+ if(!distance)return basis;
+ const angle=distance*Math.PI/Math.max(1,viewport);
+ const ax=dy/distance,ay=dx/distance,c=Math.cos(angle),s=Math.sin(angle),t=1-c;
+ const axes=basis??[[1,0,0],[0,1,0],[0,0,1]];
+ // Rotate about the screen-plane axis perpendicular to the drag.
+ return axes.map(([x,y,z])=>{
+  const along=(ax*x+ay*y)*t;
+  return [x*c+ay*z*s+ax*along,y*c-ax*z*s+ay*along,z*c+(ax*y-ay*x)*s];
+ });
+}
+function camera(rot,tilt,mid,phase,basis){
  const cr=Math.cos(rot),sr=Math.sin(rot),ct=Math.cos(tilt),st=Math.sin(tilt);
- function direction(x,y,z){const q=x*cr-y*sr,v=x*sr+y*cr;return [z*ct-q*st,v,z*st+q*ct]}
+ function direction(x,y,z){
+  const q=x*cr-y*sr,v=x*sr+y*cr,u=z*ct-q*st,w=z*st+q*ct;
+  if(!basis)return [u,v,w];
+  const [right,up,depth]=basis;
+  return [
+   u*right[0]+v*up[0]+w*depth[0],
+   u*right[1]+v*up[1]+w*depth[1],
+   u*right[2]+v*up[2]+w*depth[2]
+  ];
+ }
  function world(x,y,z){return direction(x,y,z-mid)}
  function stock(r,a,z){a+=phase;return world(r*Math.cos(a),r*Math.sin(a),z)}
  return {world,stock,direction};
@@ -101,7 +122,7 @@ function getGPU(){if(attempted)return gpu;attempted=true;try{
  const program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,"attribute vec3 p; attribute vec3 c; varying vec3 v; void main(){gl_Position=vec4(p,1.0);v=c;}"));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,"precision mediump float; varying vec3 v; void main(){gl_FragColor=vec4(v,1.0);}"));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gpu={canvas,gl,program,buffer:gl.createBuffer(),p:gl.getAttribLocation(program,"p"),c:gl.getAttribLocation(program,"c"),data:new Float32Array(0)};return gpu;
  }catch(_){return null}}
 function render(g,w,h,d,s,p,opt){
- const cam=camera(opt.rot,opt.tilt,s.front-opt.shownL/2,opt.phase),R=s.d/2,shaft=opt.tool?45:0;
+ const cam=camera(opt.rot,opt.tilt,s.front-opt.shownL/2,opt.phase,opt.orbit),R=s.d/2,shaft=opt.tool?45:0;
  const xExtent=opt.shownL*Math.cos(opt.tilt)/2+(R+shaft)*Math.sin(opt.tilt)+10,yExtent=R+shaft+12;
  const scale=Math.min((w-30)/(2*xExtent),(h-24)/(2*yExtent))*clamp(Number.isFinite(opt.zoom)?opt.zoom:1,.75,2.5),cx=w/2,cy=h*.52;
  const depthExtent=opt.shownL/2+R+shaft+100,params={...opt,cam};
@@ -118,5 +139,5 @@ function render(g,w,h,d,s,p,opt){
  for(const f of faces){g.beginPath();g.moveTo(cx+f.v[0][0]*scale,cy-f.v[0][1]*scale);for(let j=1;j<4;j++)g.lineTo(cx+f.v[j][0]*scale,cy-f.v[j][1]*scale);g.closePath();g.fillStyle="rgb("+f.col.map(v=>Math.round(v*255)).join(",")+")";g.fill()}
  return "Canvas · depth approx";
 }
-const api={camera,toolPoints,withinBlank,mesh,render,metal};if(typeof module==="object"&&module.exports)module.exports=api;else root.BallView=api;
+const api={camera,orbit,toolPoints,withinBlank,mesh,render,metal};if(typeof module==="object"&&module.exports)module.exports=api;else root.BallView=api;
 })(typeof globalThis!=="undefined"?globalThis:this);
